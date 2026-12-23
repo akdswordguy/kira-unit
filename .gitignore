@@ -1,0 +1,16 @@
+# Agent scratch space: generated tests, pytest results, coverage, run state.
+.agent_work/
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+coverage.json
+venv/
+
+# Saved reports hold absolute paths from the machine that made them.
+reports/
+
+# Editor and tool folders
+.vscode/
+.github/modernize/
