@@ -358,3 +358,7 @@ so review picks up exactly where you left it.
 | Tests are shallow or miss requirements | Sharpen the requirement wording, or use a larger model |
 | `OSError: Cannot find empty port` | `python -m agent review --port 7870` |
 | Coverage shows `not measured` | The source file must be importable as a top-level module from its own directory |
+
+## License
+
+MIT. See [LICENSE](LICENSE).
