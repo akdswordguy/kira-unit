@@ -1,0 +1,62 @@
+[
+ {
+  "id": "late_fee",
+  "title": "Library late fee",
+  "note": "has a bug",
+  "form": {
+   "code": "def late_fee(days_late):\n    \"\"\"Fee in rupees for returning a library book late.\"\"\"\n    if days_late < 0:\n        raise ValueError(\"days_late cannot be negative\")\n    if days_late <= 3:\n        return 0\n    return min(days_late * 5, 100)\n",
+   "filename": "late_fee.py",
+   "func": "late_fee",
+   "inputs": "days_late: how many days late the book is, a whole number.",
+   "output": "The fee in rupees.",
+   "behaviour": "The first 3 days are free. After that, each extra day costs 5 rupees, so 4 days late costs 5. The fee is never more than 100 rupees.",
+   "special": "A negative number of days raises ValueError.",
+   "helpers": []
+  },
+  "replies": [
+   "REQ-001: `late_fee` returns 0 when `days_late` is 0, 1, 2 or 3.\nREQ-002: For each day after the first 3 days, `late_fee` charges 5 rupees, so 4 days late costs 5.\nREQ-003: The fee is never more than 100 rupees.\nREQ-004: A negative `days_late` raises ValueError.\n",
+   "NONE",
+   "import pytest\n\nfrom late_fee import late_fee\n\n\n@pytest.mark.req(\"REQ-001\")\n@pytest.mark.case(\"typical\")\ndef test_two_days_late_is_free():\n    assert late_fee(2) == 0\n\n\n@pytest.mark.req(\"REQ-001\")\n@pytest.mark.case(\"boundary\")\n@pytest.mark.parametrize(\"days\", [0, 3], ids=[\"on_time\", \"last_free_day\"])\ndef test_free_days_cost_nothing(days):\n    assert late_fee(days) == 0\n\n\n@pytest.mark.req(\"REQ-002\")\n@pytest.mark.case(\"boundary\")\ndef test_first_charged_day_costs_five():\n    assert late_fee(4) == 5\n\n\n@pytest.mark.req(\"REQ-002\")\n@pytest.mark.case(\"typical\")\n@pytest.mark.parametrize(\"days, fee\", [(5, 10), (10, 35)], ids=[\"five_days\", \"ten_days\"])\ndef test_only_days_after_the_third_are_charged(days, fee):\n    assert late_fee(days) == fee\n\n\n@pytest.mark.req(\"REQ-003\")\n@pytest.mark.case(\"boundary\")\ndef test_fee_reaches_the_cap_at_23_days():\n    assert late_fee(23) == 100\n\n\n@pytest.mark.req(\"REQ-003\")\n@pytest.mark.case(\"edge\")\ndef test_very_late_book_stays_at_the_cap():\n    assert late_fee(365) == 100\n\n\n@pytest.mark.req(\"REQ-004\")\n@pytest.mark.case(\"invalid\")\ndef test_negative_days_raise_value_error():\n    with pytest.raises(ValueError):\n        late_fee(-1)\n"
+  ]
+ },
+ {
+  "id": "order_total",
+  "title": "Order total",
+  "note": "has a bug",
+  "form": {
+   "code": "def order_total(prices, discount=0):\n    if not prices:\n        return 0\n    if discount < 0 or discount > 100:\n        raise ValueError(\"discount must be 0-100\")\n    return sum(prices) * (1 - discount / 100)\n",
+   "filename": "order_total.py",
+   "func": "order_total",
+   "inputs": "prices: a list of item prices. discount: a percentage from 0 to 100, default 0.",
+   "output": "The amount to pay, rounded to 2 decimal places.",
+   "behaviour": "Adds up the prices and takes the discount off the total.",
+   "special": "An empty list returns 0. A discount below 0 or above 100 raises ValueError.",
+   "helpers": []
+  },
+  "replies": [
+   "REQ-001: An empty `prices` list returns 0.\nREQ-002: With no discount, the result is the sum of all `prices`.\nREQ-003: `discount` is a percentage from 0 to 100 that is taken off the total.\nREQ-004: A `discount` below 0 or above 100 raises ValueError.\nREQ-005: The result is rounded to 2 decimal places.\n",
+   "NONE",
+   "import pytest\n\nfrom order_total import order_total\n\n\n@pytest.mark.req(\"REQ-001\")\n@pytest.mark.case(\"edge\")\ndef test_empty_order_costs_nothing():\n    assert order_total([]) == 0\n\n\n@pytest.mark.req(\"REQ-002\")\n@pytest.mark.case(\"typical\")\ndef test_prices_are_added_up():\n    assert order_total([10, 20, 30]) == 60\n\n\n@pytest.mark.req(\"REQ-002\")\n@pytest.mark.case(\"edge\")\ndef test_single_price_is_the_total():\n    assert order_total([25]) == 25\n\n\n@pytest.mark.req(\"REQ-003\")\n@pytest.mark.case(\"typical\")\ndef test_ten_percent_off():\n    assert order_total([200], 10) == 180\n\n\n@pytest.mark.req(\"REQ-003\")\n@pytest.mark.case(\"boundary\")\n@pytest.mark.parametrize(\"discount, total\", [(0, 80), (100, 0)], ids=[\"none\", \"everything\"])\ndef test_smallest_and_largest_discount(discount, total):\n    assert order_total([80], discount) == total\n\n\n@pytest.mark.req(\"REQ-004\")\n@pytest.mark.case(\"invalid\")\n@pytest.mark.parametrize(\"discount\", [-1, 101], ids=[\"below_zero\", \"above_100\"])\ndef test_discount_out_of_range_raises(discount):\n    with pytest.raises(ValueError):\n        order_total([10], discount)\n\n\n@pytest.mark.req(\"REQ-005\")\n@pytest.mark.case(\"typical\")\ndef test_total_is_rounded_to_two_places():\n    assert order_total([10.123], 10) == 9.11\n"
+  ]
+ },
+ {
+  "id": "shipping_cost",
+  "title": "Shipping cost",
+  "note": "correct code",
+  "form": {
+   "code": "def shipping_cost(weight_kg, express=False):\n    if weight_kg <= 0:\n        raise ValueError(\"weight must be above 0\")\n    if weight_kg <= 1:\n        cost = 50\n    elif weight_kg <= 5:\n        cost = 80\n    else:\n        cost = 150\n    return cost * 2 if express else cost\n",
+   "filename": "shipping_cost.py",
+   "func": "shipping_cost",
+   "inputs": "weight_kg: the parcel's weight in kilograms. express: True for express delivery, default False.",
+   "output": "The price as a number.",
+   "behaviour": "Up to 1 kg costs 50. Above 1 kg and up to 5 kg costs 80. Anything heavier costs 150. Express doubles the price.",
+   "special": "A weight of 0 or less raises ValueError.",
+   "helpers": []
+  },
+  "replies": [
+   "REQ-001: A parcel of up to 1 kg costs 50.\nREQ-002: A parcel above 1 kg and up to 5 kg costs 80.\nREQ-003: A parcel above 5 kg costs 150.\nREQ-004: Express delivery doubles the cost for every weight.\nREQ-005: A `weight_kg` of 0 or less raises ValueError.\n",
+   "NONE",
+   "import pytest\n\nfrom shipping_cost import shipping_cost\n\n\n@pytest.mark.req(\"REQ-001\")\n@pytest.mark.case(\"typical\")\ndef test_light_parcel():\n    assert shipping_cost(0.5) == 50\n\n\n@pytest.mark.req(\"REQ-001\")\n@pytest.mark.case(\"boundary\")\ndef test_exactly_one_kg_is_still_light():\n    assert shipping_cost(1) == 50\n\n\n@pytest.mark.req(\"REQ-002\")\n@pytest.mark.case(\"boundary\")\n@pytest.mark.parametrize(\"weight\", [1.01, 5], ids=[\"just_above_1\", \"exactly_5\"])\ndef test_middle_band_edges(weight):\n    assert shipping_cost(weight) == 80\n\n\n@pytest.mark.req(\"REQ-003\")\n@pytest.mark.case(\"boundary\")\ndef test_just_above_five_kg():\n    assert shipping_cost(5.01) == 150\n\n\n@pytest.mark.req(\"REQ-003\")\n@pytest.mark.case(\"edge\")\ndef test_very_heavy_parcel():\n    assert shipping_cost(400) == 150\n\n\n@pytest.mark.req(\"REQ-004\")\n@pytest.mark.case(\"typical\")\n@pytest.mark.parametrize(\"weight, cost\", [(1, 100), (3, 160), (8, 300)], ids=[\"light\", \"middle\", \"heavy\"])\ndef test_express_doubles_every_band(weight, cost):\n    assert shipping_cost(weight, express=True) == cost\n\n\n@pytest.mark.req(\"REQ-005\")\n@pytest.mark.case(\"invalid\")\n@pytest.mark.parametrize(\"weight\", [0, -2], ids=[\"zero\", \"negative\"])\ndef test_weight_must_be_positive(weight):\n    with pytest.raises(ValueError):\n        shipping_cost(weight)\n"
+  ]
+ }
+]

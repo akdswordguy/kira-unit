@@ -5,125 +5,21 @@ Bound to 127.0.0.1 -- this is a local review tool, never a shared service.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import gradio as gr
 
 from . import state as st
-from .config import Config, REVIEW_HOST, work_dir_for
+from .config import REVIEW_HOST
 from .generator import rewrite_test
-from .llm import LLM, LLMError
+from .llm import LLMError
 from .reporting import write_outputs
-from .runner import run_pytest, write_harness
-from .testfile import TestBlock, ParsedTestFile, tag_of
+from .session import OUTCOME_LABEL as _OUTCOME_LABEL, Session
+from .testfile import tag_of
 
 UNCLASSIFIED = st.UNCLASSIFIED
 DECISION_CHOICES = ["keep", "edit", "reject"]
 KIND_CHOICES = [UNCLASSIFIED, *st.FAILURE_KINDS]
-
-_OUTCOME_LABEL = {"passed": "PASS", "failed": "FAIL", "error": "ERROR", "skipped": "SKIP"}
-
-
-class Session:
-    """Everything the UI mutates, kept in one place."""
-
-    def __init__(self, name: str, model: str | None, host: str):
-        self.state = st.load(name)
-        self.cfg = Config(model=model or self.state.get("model"), host=host)
-        self._llm: LLM | None = None
-
-    @property
-    def tests(self) -> list[dict[str, Any]]:
-        return self.state["tests"]
-
-    @property
-    def llm(self) -> LLM:
-        if self._llm is None:
-            self._llm = LLM(self.cfg)
-            self._llm.check()
-        return self._llm
-
-    def save(self) -> None:
-        st.save(self.state)
-
-    def req_text(self, rid: str) -> str:
-        for r in self.state["requirements"]:
-            if r["id"] == rid:
-                return r["text"]
-        return "(not found in the requirements document)"
-
-    def choices(self) -> list[tuple[str, int]]:
-        out = []
-        for i, t in enumerate(self.tests):
-            mark = {"keep": "[keep]", "edit": "[edit]", "reject": "[reject]"}.get(
-                t.get("decision") or "", "[ ? ]")
-            reqs = ",".join(t["reqs"]) or "untagged"
-            out.append((f"{mark} {_OUTCOME_LABEL.get(t['outcome'], t['outcome'])}  "
-                        f"{t['name']}  ({reqs})", i))
-        return out
-
-    def progress(self) -> str:
-        done = sum(1 for t in self.tests if t.get("decision"))
-        approved = len(st.approved_tests(self.state))
-        rejected = sum(1 for t in self.tests if t.get("decision") == "reject")
-        cov = self.state.get("coverage_percent")
-        statuses = st.requirement_status(self.state)
-        not_covered = [e["id"] for e in statuses.values() if e["status"] == st.STATUS_NOT_COVERED]
-        bits = [
-            f"**Run:** `{self.state['name']}`  |  **Source:** `{Path(self.state['source']).name}`"
-            f"  |  **Model:** `{self.cfg.model}`",
-            f"**Reviewed:** {done}/{len(self.tests)}  |  **Approved:** {approved}"
-            f"  |  **Rejected:** {rejected}"
-            f"  |  **Coverage:** {cov if cov is not None else 'n/a'}%",
-        ]
-        if not_covered:
-            bits.append(f"**Not covered:** {', '.join(not_covered)}")
-        if self.state.get("requirements_source") == "plain English":
-            bits.append("_The requirements below were extracted by the model from a "
-                        "plain-English description. Check them before trusting any result._")
-        return "\n\n".join(bits)
-
-    def requirement_table(self) -> list[list[str]]:
-        statuses = st.requirement_status(self.state)
-        return [[e["id"], e["status"], e["text"],
-                 ", ".join(t["name"] for t in e["tests"]) or "-"]
-                for e in statuses.values()]
-
-    def rebuild_and_run(self) -> str:
-        """Re-run every test that has not been rejected, using the edited code."""
-        live = [t for t in self.tests if st.counts_as_evidence(t)]
-        if not live:
-            return "Nothing to run: every test has been rejected."
-        parsed = ParsedTestFile(preamble=self.state.get("preamble", ""))
-        code = parsed.render([TestBlock(name=t["name"], code=st.effective_code(t), reqs=t["reqs"])
-                              for t in live])
-        work_dir = work_dir_for(self.state["name"])
-        src_dir = Path(self.state["src_dir"])
-        write_harness(work_dir, src_dir, code)
-        outcome = run_pytest(work_dir, src_dir, self.state["module"])
-        if outcome.collection_error:
-            return f"The test file does not import:\n\n{outcome.collection_error[:1500]}"
-        by_name = {r.name: r for r in outcome.results}
-        for t in self.tests:
-            res = by_name.get(t["name"])
-            if res is None:
-                continue
-            t["outcome"] = res.outcome
-            t["longrepr"] = res.longrepr
-            t["params_total"] = res.params_total
-            t["params_failed"] = res.params_failed
-            if res.case:
-                t["case"] = res.case
-            if res.reqs:
-                t["reqs"] = res.reqs
-        self.state["coverage_percent"] = outcome.coverage_percent
-        self.state["missing_lines"] = outcome.missing_lines
-        self.save()
-        passed = sum(1 for r in outcome.results if r.outcome == "passed")
-        failed = len(outcome.results) - passed
-        return (f"Re-ran {len(outcome.results)} tests: {passed} passed, {failed} failed. "
-                f"Coverage {outcome.coverage_percent}%.")
 
 
 def _detail(sess: Session, idx: int) -> str:

@@ -1,0 +1,4 @@
+### A share request that was refused, with a message for the person.
+exception: ShareException
+fields:
+  message: String

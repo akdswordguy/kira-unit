@@ -1,0 +1,2 @@
+cloud/kira_unit_server/web/app/vendor/** -text linguist-vendored
+cloud/kira_unit_server/web/app/agent.zip binary
