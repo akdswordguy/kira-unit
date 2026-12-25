@@ -59,16 +59,19 @@ cd cloud/kira_unit_server; dart test            # needs config\passwords.yaml
    scloud auth login
    ```
 
-3. From `cloud\kira_unit_server`:
+3. In the console, create a project on the Starter plan with the database on.
+4. From `cloud\kira_unit_server`, with your own project ID:
 
    ```powershell
-   scloud launch --no-pre-deploy-scripts
+   scloud project link <project-id>
+   scloud deploy
    ```
 
-   Pick the Starter plan and keep the database on. The generated code is already in the
-   repository, so the pre-deploy scripts (which need Flutter) are not needed.
+   The generated code is already in the repository, so no pre-deploy scripts (which need
+   Flutter) are needed.
 
 The site is then at `https://<project-id>.serverpod.space`. Later deploys: `scloud deploy`.
+`project link` writes `scloud.yaml` and `.scloudignore` files for your own project.
 
 The first Starter project is free for one month without a card. When the month ends, the
 project is suspended unless billing is set up.

@@ -7,7 +7,7 @@ requirement, and hands the lot to you in a review app before anything is exporte
 
 Everything runs on this machine. No paid APIs, no API keys, no telemetry.
 
-There is also a web version, which runs the same agent inside the browser: see
+There is also a [web version](https://kiratest.serverpod.space/), which runs the same agent inside the browser: see
 [cloud/README.md](cloud/README.md).
 
 ## Why the tests are written from the requirements
