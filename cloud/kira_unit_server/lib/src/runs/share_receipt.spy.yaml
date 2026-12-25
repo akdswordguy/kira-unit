@@ -1,0 +1,6 @@
+### Returned once, to the person who shared a run.
+class: ShareReceipt
+fields:
+  publicId: UuidValue
+  ### Needed to delete the run. Only its hash is stored.
+  deleteToken: String

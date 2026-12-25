@@ -1,0 +1,23 @@
+### A test run that someone chose to share. Nothing is stored unless they press Share.
+class: SharedRun
+table: shared_run
+fields:
+  ### Random, unguessable ID used in the link.
+  publicId: UuidValue, default=random
+  ### The module that was tested, for example late_fee.
+  module: String
+  ### What wrote the tests: a model name, or "prepared example".
+  model: String
+  requirementsMet: int
+  requirementsTotal: int
+  ### The code, description and results as JSON, drawn by the web page.
+  content: String
+  ### SHA-256 of the token that lets the person who shared the run delete it.
+  deleteTokenHash: String?, scope=serverOnly
+  createdAt: DateTime, default=now
+indexes:
+  shared_run_public_id_idx:
+    fields: publicId
+    unique: true
+  shared_run_created_at_idx:
+    fields: createdAt

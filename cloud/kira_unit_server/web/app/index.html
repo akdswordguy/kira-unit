@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KIRA.UNIT: does your function do what you said?</title>
+<meta name="description" content="Paste a Python function, describe it in plain English, and get pytest tests written from the description. Runs in your browser with a free local model.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the tool</a>
+<header class="top">
+  <a class="brand" href="/">KIRA<span>.</span>UNIT</a>
+  <nav aria-label="Site">
+    <a href="https://github.com/akdswordguy/kira-unit">Source on GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="intro">
+    <h1>Describe the function.<br>Find out if the code agrees.</h1>
+    <p>KIRA.UNIT writes pytest tests from your description and never shows the model your
+      function's body. When the code and the description disagree, a test fails and you see where.</p>
+  </section>
+
+  <div id="shared-bar" class="notice" hidden>
+    <p id="shared-text"></p>
+    <button type="button" id="shared-open" class="quiet">Copy it into the editor</button>
+  </div>
+
+  <form id="form" novalidate>
+    <div class="samples" role="group" aria-labelledby="samples-label">
+      <span id="samples-label">Load an example</span>
+      <span id="samples"></span>
+    </div>
+    <div class="panes">
+      <section class="pane" aria-labelledby="h-code">
+        <div class="pane-head">
+          <h2 id="h-code">Your code</h2>
+          <button type="button" id="upload" class="quiet">Open a .py file</button>
+          <input type="file" id="upload-input" accept=".py" hidden>
+        </div>
+        <label for="code" class="vh">Python code to test</label>
+        <textarea id="code" class="code" spellcheck="false" autocapitalize="off" autocomplete="off"
+          placeholder="def my_function(...):"></textarea>
+        <p class="hint" id="code-hint">Press Escape, then Tab, to leave the editor with the keyboard.</p>
+        <div class="row">
+          <label>File name <input id="filename" value="my_code.py" autocomplete="off"></label>
+          <label>Function <select id="func"></select></label>
+        </div>
+        <details id="helpers-box">
+          <summary>It imports functions from my other files</summary>
+          <p class="hint">Add those .py files. The model sees their signatures only, and the tests can import them.</p>
+          <button type="button" id="helpers-add" class="quiet">Add files</button>
+          <input type="file" id="helpers-input" accept=".py" multiple hidden>
+          <ul id="helpers"></ul>
+        </details>
+      </section>
+
+      <section class="pane" aria-labelledby="h-desc">
+        <div class="pane-head"><h2 id="h-desc">What it should do</h2></div>
+        <label for="inputs">Inputs</label>
+        <textarea id="inputs" rows="2" placeholder="What each argument means, with units and ranges"></textarea>
+        <label for="output">Output</label>
+        <textarea id="output" rows="2" placeholder="What comes back"></textarea>
+        <label for="behaviour">Behaviour</label>
+        <textarea id="behaviour" rows="4" placeholder="Explain it the way you would to a colleague"></textarea>
+        <label for="special">Special cases and errors <span class="hint">(optional)</span></label>
+        <textarea id="special" rows="2" placeholder="Empty input, limits, what raises an error"></textarea>
+      </section>
+    </div>
+
+    <fieldset class="engine">
+      <legend>Who writes the tests</legend>
+      <label class="choice"><input type="radio" name="engine" value="prepared">
+        <span><b>Prepared answers</b><small id="prepared-note">Written in advance for the examples, so you can see a run in seconds. No model is involved, but the tests really run.</small></span></label>
+      <label class="choice"><input type="radio" name="engine" value="browser">
+        <span><b>A model in this browser</b><small id="browser-note">Downloads once from Hugging Face, then runs on your graphics card. Needs a computer with WebGPU.</small></span></label>
+      <label class="choice"><input type="radio" name="engine" value="ollama">
+        <span><b>My Ollama</b><small>Uses a model already running on this computer.</small></span></label>
+    </fieldset>
+
+    <div id="browser-opts" class="opts" hidden>
+      <label>Model
+        <select id="browser-model">
+          <option value="Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC">Qwen2.5-Coder 1.5B (fastest, least accurate)</option>
+          <option value="Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC" selected>Qwen2.5-Coder 3B (about 2.5 GB of graphics memory)</option>
+          <option value="Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC">Qwen2.5-Coder 7B (most accurate, about 5 GB)</option>
+        </select></label>
+    </div>
+    <div id="ollama-opts" class="opts" hidden>
+      <label>Address <input id="ollama-host" value="http://localhost:11434" autocomplete="off"></label>
+      <label>Model <input id="ollama-model" value="qwen2.5-coder:7b" list="ollama-models" autocomplete="off"></label>
+      <datalist id="ollama-models"></datalist>
+      <button type="button" id="ollama-check" class="quiet">Check the connection</button>
+      <p id="ollama-status" class="hint" role="status"></p>
+      <details id="ollama-help">
+        <summary>Let this site use your Ollama</summary>
+        <p>Ollama refuses websites until you allow them. On Windows, run this in PowerShell, then quit Ollama from the system tray and start it again:</p>
+        <pre id="ollama-cmd"></pre>
+        <p class="hint">Your browser may also ask to let this site reach devices on your local network. Allow it.</p>
+      </details>
+    </div>
+
+    <div class="go">
+      <button type="submit" id="run" class="primary">Write and run the tests</button>
+      <button type="button" id="stop" class="quiet" hidden>Stop</button>
+      <p id="status" role="status"></p>
+    </div>
+    <p id="error" class="error" role="alert" hidden></p>
+    <details id="log-box" hidden><summary>Steps</summary><pre id="log"></pre></details>
+  </form>
+
+  <section id="results" hidden aria-labelledby="verdict">
+    <div class="verdict">
+      <h2 id="verdict" tabindex="-1"></h2>
+      <p id="facts"></p>
+    </div>
+    <p id="origin" class="hint"></p>
+    <div class="board">
+      <ol id="reqs"></ol>
+      <article id="detail" aria-live="polite"></article>
+    </div>
+
+    <div id="after" class="after">
+      <section aria-labelledby="h-change">
+        <h2 id="h-change">Ask for changes</h2>
+        <label for="change">What should the tests do differently?</label>
+        <textarea id="change" rows="3" placeholder="Add a test for exactly 23 days. Remove test_two_days_late_is_free."></textarea>
+        <button type="button" id="change-go" class="quiet">Change the tests and re-run</button>
+        <p id="change-status" class="hint" role="status"></p>
+        <details>
+          <summary>Correct the requirement list instead</summary>
+          <label for="req-list">One requirement per line. New tests are written from exactly this list.</label>
+          <textarea id="req-list" class="code" rows="7" spellcheck="false"></textarea>
+          <button type="button" id="regen" class="quiet">Write new tests from this list</button>
+        </details>
+      </section>
+      <section aria-labelledby="h-keep">
+        <h2 id="h-keep">Take it with you</h2>
+        <p id="kept-note" class="hint"></p>
+        <div class="stack">
+          <button type="button" id="dl-tests" class="quiet">Download the kept tests (.py)</button>
+          <button type="button" id="dl-report" class="quiet">Download the report (.md)</button>
+          <button type="button" id="share" class="quiet">Create a public link</button>
+        </div>
+        <p class="hint">A public link stores your code, description and results on this site. Anyone with the link can read them. Nothing is uploaded otherwise.</p>
+        <div id="share-result" role="status" hidden>
+          <label for="share-url">Link</label>
+          <input id="share-url" readonly>
+          <button type="button" id="share-copy" class="quiet">Copy link</button>
+          <button type="button" id="share-delete" class="quiet danger">Delete it</button>
+        </div>
+        <p id="share-status" class="hint" role="status"></p>
+      </section>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Free and open source (MIT). Your code runs inside this browser tab, not on a server.</p>
+</footer>
+</body>
+</html>

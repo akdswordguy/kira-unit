@@ -22,7 +22,6 @@ os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
 import ast  # noqa: E402
 import html  # noqa: E402
 import queue  # noqa: E402
-import re  # noqa: E402
 import shutil  # noqa: E402
 import threading  # noqa: E402
 from pathlib import Path  # noqa: E402
@@ -34,14 +33,13 @@ from . import state as st  # noqa: E402
 from .config import (DEFAULT_ATTEMPTS, DEFAULT_HOST, DEFAULT_MODEL,  # noqa: E402
                      DEFAULT_REVIEW_PORT, REPORTS_ROOT, REVIEW_HOST, WORK_ROOT,
                      Config, report_dir_for, work_dir_for)
-from .generator import ask_for_changes  # noqa: E402
 from .io_utils import read_text, write_text  # noqa: E402
 from .llm import LLMError  # noqa: E402
 from .reporting import build_report, write_outputs  # noqa: E402
 from .requirements_doc import parse_requirement_lines  # noqa: E402
-from .review import KIND_CHOICES, UNCLASSIFIED, Session  # noqa: E402
+from .review import KIND_CHOICES, UNCLASSIFIED  # noqa: E402
+from .session import Session, compose_description, module_filename  # noqa: E402
 from .theme import CSS, FORCE_DARK_JS, kira_theme  # noqa: E402
-from .testfile import ParsedTestFile, TestBlock, case_of, parse_test_file, tag_of  # noqa: E402
 
 _REQ_LABEL = {st.STATUS_PASS: "✔ pass", st.STATUS_FAIL: "✖ fail",
               st.STATUS_NOT_COVERED: "○ not covered"}
@@ -82,26 +80,6 @@ def _functions_in(code: str) -> list[str]:
     return [n.name for n in tree.body
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
             and not n.name.startswith("_")]
-
-
-def _module_filename(name: str) -> str:
-    stem = Path((name or "").strip() or "my_code.py").stem
-    stem = re.sub(r"\W", "_", stem) or "my_code"
-    if stem[0].isdigit():
-        stem = "m_" + stem
-    return stem + ".py"
-
-
-def compose_description(func: str, inputs: str, output: str, behaviour: str,
-                        special: str) -> str:
-    """The four description boxes as one plain-English document."""
-    parts = [f"# `{func}`" if func else "# The code under test"]
-    for title, body in (("Inputs", inputs), ("Output", output),
-                        ("What it should do", behaviour),
-                        ("Special cases and errors", special)):
-        if (body or "").strip():
-            parts += ["", f"## {title}", body.strip()]
-    return "\n".join(parts) + "\n"
 
 
 def _stream(source, doc, cfg, name, extra, result: dict):
@@ -501,7 +479,7 @@ def build_app(app: App) -> gr.Blocks:
             if not file:
                 return {}
             path = Path(file if isinstance(file, str) else file.name)
-            return {code_box: read_text(path), filename: _module_filename(path.name)}
+            return {code_box: read_text(path), filename: module_filename(path.name)}
 
         def on_doc_upload(file):
             if not file:
@@ -520,20 +498,7 @@ def build_app(app: App) -> gr.Blocks:
                     return {review_msg: "Run some tests first."}
                 idx = int(idx)
                 t = sess.tests[idx]
-                code = (code or "").strip()
-                d = dec
-                if d == "keep" and code and code != st.effective_code(t).strip():
-                    d = "edit"  # changed code is never silently dropped
-                if d == "edit":
-                    t["edited_code"] = code
-                    if tag_of(code):
-                        t["reqs"] = tag_of(code)
-                    if case_of(code):
-                        t["case"] = case_of(code)
-                t["decision"] = d
-                t["failure_kind"] = "" if knd == UNCLASSIFIED else knd
-                t["note"] = (nt or "").strip()
-                sess.save()
+                d = sess.decide(idx, dec, code, knd, nt)
                 following = [i for i in range(idx + 1, len(sess.tests))
                              if not sess.tests[i].get("decision")]
                 nxt = following[0] if following else idx
@@ -550,80 +515,14 @@ def build_app(app: App) -> gr.Blocks:
                 return {change_msg: "Run some tests first."}
             if not (text or "").strip():
                 return {change_msg: "Type what you want changed first."}
-            live = [t for t in sess.tests if st.counts_as_evidence(t)]
-            current = ParsedTestFile(preamble=sess.state.get("preamble", "")).render(
-                [TestBlock(name=t["name"], code=st.effective_code(t), reqs=t["reqs"])
-                 for t in live])
-            reqs = "\n".join(f"{r['id']}: {r['text']}" for r in sess.state["requirements"])
             try:
-                reply = ask_for_changes(sess.llm, text, current, reqs,
-                                        sess.state["surface"], sess.state["module"])
+                msg, focus = sess.apply_changes(text)
             except LLMError as exc:
                 return {change_msg: f"The model could not be reached: {exc}"}
-
-            removed = re.findall(r"#\s*REMOVE:\s*(\w+)", reply)
-            try:
-                parsed = parse_test_file(reply)
-            except SyntaxError as exc:
-                return {change_msg: f"The model's reply was not valid Python ({exc.msg}, line "
-                                    f"{exc.lineno}). Try rewording the request.\n\n"
-                                    f"```python\n{reply[:1500]}\n```"}
-
-            preamble = sess.state.get("preamble", "")
-            have = set(preamble.splitlines())
-            new_imports = [ln for ln in parsed.preamble.splitlines()
-                           if ln.startswith(("import ", "from ")) and ln not in have]
-            if new_imports:
-                sess.state["preamble"] = (preamble.rstrip() + "\n" + "\n".join(new_imports)
-                                          ).strip() + "\n"
-
-            by_name = {t["name"]: t for t in sess.tests}
-            changed, added = [], []
-            for block in parsed.blocks:
-                t = by_name.get(block.name)
-                if t is not None:
-                    t["edited_code"] = block.code
-                    t["rewritten"] = True
-                    t["decision"] = "" if t.get("decision") != "reject" else "reject"
-                    if block.reqs:
-                        t["reqs"] = block.reqs
-                    if block.case:
-                        t["case"] = block.case
-                    changed.append(block.name)
-                else:
-                    rec = st.new_test_record(name=block.name,
-                                             nodeid=f"generated_tests.py::{block.name}",
-                                             code=block.code, reqs=block.reqs,
-                                             outcome="not run", longrepr="", case=block.case)
-                    rec["rewritten"] = True
-                    sess.tests.append(rec)
-                    added.append(block.name)
-            for name in removed:
-                t = by_name.get(name)
-                if t is not None:
-                    t["decision"] = "reject"
-                    t["note"] = t.get("note") or "Removed on request."
-            sess.save()
-
-            if not (changed or added or removed):
-                return {change_msg: "The model did not change anything. Try being more "
-                                    "specific, for example name the test or the input."}
-            try:
-                ran = sess.rebuild_and_run()
-            except Exception as exc:
-                ran = f"Re-run stopped: {exc}"
-            bits = []
-            if added:
-                bits.append(f"added {', '.join(f'`{n}`' for n in added)}")
-            if changed:
-                bits.append(f"changed {', '.join(f'`{n}`' for n in changed)}")
-            if removed:
-                bits.append(f"removed {', '.join(f'`{n}`' for n in removed)}")
-            focus = next((i for i, t in enumerate(sess.tests)
-                          if t["name"] in (added + changed)), int(idx))
-            return {**refresh(), **detail(focus),
-                    change_msg: "The model " + "; ".join(bits) + f". {ran}",
-                    change_box: ""}
+            if focus is None:
+                return {change_msg: msg}
+            return {**refresh(), **detail(int(idx) if focus < 0 else focus),
+                    change_msg: msg, change_box: ""}
 
         def on_regenerate(text, model, n_attempts):
             sess = app.sess
@@ -697,7 +596,7 @@ def build_app(app: App) -> gr.Blocks:
                 yield {log_box: "Step 2 is empty: say what the code should do."}
                 return
 
-            fname = _module_filename(fname)
+            fname = module_filename(fname)
             name = Path(fname).stem
             in_dir = work_dir_for(name) / "input"
             in_dir.mkdir(parents=True, exist_ok=True)
