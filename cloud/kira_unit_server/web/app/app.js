@@ -430,10 +430,13 @@ $('share-copy').onclick = async () => {
     $('share-status').textContent = 'Press Ctrl+C to copy the selected link.';
   }
 };
-$('shared-open').onclick = () => {
+$('shared-open').onclick = async () => {
   const form = shared?.form;
+  if (!form) {
+    await samplesReady;
+    return loadSample(samples[0]);
+  }
   leaveShared();
-  if (!form) return loadSample(samples[0]);
   sample = null;
   fillForm(form);
   drawSamples();
@@ -457,11 +460,13 @@ browserProblem().then((problem) => {
   if (problem) $('browser-note').textContent = `${problem} Use your Ollama instead.`;
 });
 
-samples = await (await fetch('/samples.json')).json();
 const link = location.pathname.match(/^\/r\/([0-9a-f-]{36})$/i);
-loadSample(samples[0]);
+if (link) openShared(link[1]); // does not wait for the examples below
+const samplesReady = fetch('/samples.json').then((r) => r.json()).then((list) => { samples = list; });
+await samplesReady;
 if (link) {
-  openShared(link[1]);
+  drawSamples();
 } else {
+  loadSample(samples[0]);
   warmUp().catch(() => {}); // the run reports it properly if it still fails
 }
